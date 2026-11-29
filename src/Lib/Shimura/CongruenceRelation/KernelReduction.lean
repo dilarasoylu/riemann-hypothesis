@@ -235,9 +235,7 @@ lemma New.Variety.ringChar_prime_and_exists_isCoprime_of_isGoodAt_ker {E : Type}
   -- `c` is a uniformiser: it generates `ker ρ` modulo its square.
   obtain ⟨c, hc⟩ : ∃ c : NumberField.RingOfIntegers E, ker ρ • ker ρ ⊔ span {c} = ker ρ :=
     IsDedekindDomain.exists_sup_span_eq (ker ρ).smul_le_right (by simpa using ker_ne_bot)
-  have hc_ne_zero : c ≠ 0 := by
-    rintro rfl
-    simp_all [ker_ne_top]
+  have hc_ne_zero : c ≠ 0 := fun h ↦ by simp_all [ker_ne_top]
   refine ⟨c, hc.le (mem_sup_right (mem_span_singleton_self c)), hc_ne_zero, ?_⟩
   -- Nakayama: some `t ≡ 1` modulo `ker ρ` multiplies `ker ρ` into `(c)`.
   exact Submodule.exists_sub_one_mem_and_smul_le_of_fg_of_le_sup .of_finite le_rfl (by order)
@@ -465,10 +463,8 @@ lemma IsLieLine.exists_detects_tangent {R : Type} [CommRing R] [Algebra R k]
       cancel_mono, Spec.map_inj, CommRingCat.hom_ext_iff, RingHom.ext_iff, TrivSqZeroExt.ext_iff,
       ← Spec.map_comp_assoc, sub_eq_zero_of_eq, -Spec.map_comp] using h_v_eq
   -- `m * (v₀ T).snd = 0`, so either `m = 0` or `v₀` is the zero tangent vector
-  obtain ⟨-, hT_snd⟩ := h_scale T
-  obtain ⟨-, ha_snd⟩ := h_scale a
-  rw [hT_snd, mul_eq_zero] at hvT
-  rw [ha_snd, mul_eq_zero]
+  rw [(h_scale T).2, mul_eq_zero] at hvT
+  rw [(h_scale a).2, mul_eq_zero]
   exact hvT.imp_right fun h ↦ hT h a
 
 /-- Let `y` be an object over a local ring `R`, and let `ρ : 𝓞 E → k` be `y.baseHom` followed by
