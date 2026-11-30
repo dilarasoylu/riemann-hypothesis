@@ -3,7 +3,12 @@ module
 import Mathlib.Dynamics.Ergodic.Action.Regular
 import Mathlib.Topology.Algebra.ProperAction.Torsor
 import Mathlib.Topology.Separation.CompletelyRegular
+import TauCeti.Algebra.Group.Subgroup.SubgroupOf
+import TauCeti.MeasureTheory.Constructions.BorelSpace.Real
+import TauCeti.MeasureTheory.Function.L1Space.HasFiniteIntegral
+import TauCeti.MeasureTheory.Group.OrbitCutoff.Iwasawa
 import TauCeti.MeasureTheory.Group.OrbitCutoff.OrbitSum
+import TauCeti.MeasureTheory.Integral.Bochner.SMulMeasure
 public import Lib.Adelic.QuotientMeasure.Basic
 
 /-!
@@ -311,33 +316,15 @@ lemma New.exists_measurable_mul_eq_of_scale {X : Type*} [MeasurableSpace X]
       ∀ f : X → ℝ≥0∞, Measurable f → r * J f y = J f x₀)
     {β : X → ℝ≥0∞} (hβ : Measurable β) :
     ∃ g : X → ℝ≥0∞, Measurable g ∧
-      ∀ (y : X) (f : X → ℝ≥0∞), Measurable f → g y * J f y = β y * J f x₀ := by
-  by_cases! h_const : ∀ (y : X) (f : X → ℝ≥0∞), Measurable f → J f y = J f x₀
-  · exact ⟨β, hβ, fun y f hf ↦ by rw [h_const y f hf]⟩
-  -- Otherwise some `J f` is everywhere finite and nonzero; the factor at `x` is `J f x₀ / J f x`.
-  obtain ⟨y₀, f, hf, h_ne⟩ := h_const
-  obtain ⟨r, hr_zero, hr_top, hr⟩ := h_scale y₀
-  have h_zero : J f x₀ ≠ 0 := fun h ↦ h_ne (by simpa [h, hr_zero] using hr f hf)
-  have h_top : J f x₀ ≠ ∞ := fun h ↦
-    h_ne (by simpa [h, hr_zero, hr_top, mul_eq_top] using hr f hf)
-  refine ⟨fun x ↦ β x * (J f x₀ / J f x), hβ.mul (measurable_const.div (hJ f hf)),
-    fun x φ hφ ↦ ?_⟩
-  obtain ⟨s, hs_zero, -, hs⟩ := h_scale x
-  have hx_zero : J f x ≠ 0 := fun h ↦ h_zero (by rw [← hs f hf, h, mul_zero])
-  have hx_top : J f x ≠ ∞ := fun h ↦ h_top (by rw [← hs f hf, h, mul_top hs_zero])
-  have h_div : J f x₀ / J f x = s := by
-    rw [← hs f hf, ENNReal.mul_div_cancel_right hx_zero hx_top]
-  simp only [h_div, mul_assoc, hs φ hφ]
+      ∀ (y : X) (f : X → ℝ≥0∞), Measurable f → g y * J f y = β y * J f x₀ :=
+  MeasureTheory.exists_measurable_mul_eq_of_scale hJ h_scale hβ
 
 /-- A function that is integrable for `∞ • q` vanishes `q`-almost everywhere. -/
 lemma New.ae_eq_zero_of_integrable_top_smul {X : Type*} [MeasurableSpace X] {q : Measure X}
-    {F : X → ℂ} (h_int : Integrable F (∞ • q)) : F =ᵐ[q] 0 := by
-  have hF : AEStronglyMeasurable F q :=
-    h_int.aestronglyMeasurable.mono_ac (absolutelyContinuous_smul top_ne_zero)
-  have h_lt : ∞ * ∫⁻ x, ‖F x‖ₑ ∂q < ∞ := by
-    simpa [HasFiniteIntegral] using h_int.hasFiniteIntegral
-  have h_norm : ∫⁻ x, ‖F x‖ₑ ∂q = 0 := by simpa [mul_lt_top_iff] using h_lt
-  filter_upwards [(lintegral_eq_zero_iff' hF.eNorm).1 h_norm] with x hx using by simpa using hx
+    {F : X → ℂ} (h_int : Integrable F (∞ • q)) : F =ᵐ[q] 0 :=
+  TauCeti.MeasureTheory.ae_eq_zero_of_hasFiniteIntegral_top_smul
+    (h_int.aestronglyMeasurable.mono_ac (absolutelyContinuous_smul top_ne_zero))
+    h_int.hasFiniteIntegral
 
 /-- Division of an integral formula by a factor `c ∈ (0, ∞]` of the measure. For finite nonzero `V`
 there is `a ≠ 0` such that, if `F` is measurable and integrable for `c • q` with integral `V * I`,
@@ -346,18 +333,10 @@ lemma New.exists_integral_eq_mul_of_smul_measure {X : Type*} [MeasurableSpace X]
     {c V : ℝ≥0∞} (hc : c ≠ 0) (hV_zero : V ≠ 0) (hV_top : V ≠ ∞) :
     ∃ a ≠ (0 : ℝ), ∀ (F : X → ℂ) (I : ℂ), Measurable F → Integrable F (c • q) →
       ∫ x : X, F x ∂(c • q) = V.toReal * I → Integrable F q ∧ ∫ x : X, F x ∂q = a * I := by
-  have hV : V.toReal ≠ 0 := toReal_ne_zero.2 ⟨hV_zero, hV_top⟩
-  rcases eq_or_ne c ∞ with rfl | hc_top
-  · -- For `c = ∞`, integrability forces `F = 0` almost everywhere, and both sides vanish.
-    refine ⟨1, one_ne_zero, fun F I _ h_int h_eq ↦ ?_⟩
-    have hF_zero : F =ᵐ[q] 0 := ae_eq_zero_of_integrable_top_smul h_int
-    obtain rfl : I = 0 := by simpa [hV] using h_eq
-    exact ⟨(integrable_zero X ℂ q).congr hF_zero.symm, by simp [integral_eq_zero_of_ae hF_zero]⟩
-  · have hc_real : c.toReal ≠ 0 := toReal_ne_zero.2 ⟨hc, hc_top⟩
-    refine ⟨V.toReal / c.toReal, div_ne_zero hV hc_real,
-      fun F I _ h_int h_eq ↦ ⟨(integrable_smul_measure hc hc_top).1 h_int, ?_⟩⟩
-    rw [integral_smul_measure, Complex.real_smul] at h_eq
-    simp [div_mul_eq_mul_div, ← h_eq, hc_real]
+  obtain ⟨a, ha, h⟩ :=
+    MeasureTheory.exists_integral_eq_mul_of_smul_measure (E := ℂ) q hc hV_zero hV_top
+  refine ⟨a, ha, fun F I _ h_int h_eq ↦ ?_⟩
+  simpa only [Complex.real_smul] using h F I h_int (by simpa only [Complex.real_smul] using h_eq)
 
 /-- Let `i a` lie in `N` only for `a = 1`, let `δ` be injective, and let `Γ` contain every `i (δ d)`
 and lie in the union of the `N · i (δ d)⁻¹`. Then every element of `Γ` is uniquely `i (δ d) * γ`
@@ -366,20 +345,8 @@ lemma New.exists_equiv_prod_subgroupOf {G M D : Type*} [Group G] [Group M] {N Γ
     {i : M →* G} (h_triv : ∀ a : M, i a ∈ N → a = 1) {δ : D → M} (hδ : δ.Injective)
     (hδ_mem : ∀ d : D, i (δ d) ∈ Γ) (hΓ : ∀ g ∈ Γ, ∃ d : D, g * i (δ d) ∈ N) :
     ∃ e : D × Γ.subgroupOf N ≃ Γ,
-      ∀ (d : D) (γ : Γ.subgroupOf N), (e (d, γ) : G) = i (δ d) * (γ : N) := by
-  let φ (p : D × Γ.subgroupOf N) : Γ :=
-    ⟨i (δ p.1) * (p.2 : N), mul_mem (hδ_mem p.1) (Subgroup.mem_subgroupOf.1 p.2.property)⟩
-  refine ⟨.ofBijective φ ⟨?_, fun g ↦ ?_⟩, fun d γ ↦ rfl⟩
-  · rintro ⟨d, γ⟩ ⟨d', γ'⟩ h
-    have h_eq : i (δ d) * (γ : N) = i (δ d') * (γ' : N) := congrArg Subtype.val h
-    have h_mem : i ((δ d)⁻¹ * δ d') ∈ N := by
-      simpa [QuotientGroup.eq] using congrArg (QuotientGroup.mk : G → G ⧸ N) h_eq
-    obtain rfl : d = d' := hδ (inv_mul_eq_one.1 (h_triv _ h_mem))
-    simpa using h_eq
-  · obtain ⟨d, h_mem⟩ : ∃ d : D, (g : G)⁻¹ * i (δ d) ∈ N := hΓ _ (inv_mem g.property)
-    let γ : Γ.subgroupOf N :=
-      ⟨⟨(g : G)⁻¹ * i (δ d), h_mem⟩, mul_mem (inv_mem g.property) (hδ_mem d)⟩
-    exact ⟨(d, γ⁻¹), by simp [φ, γ]⟩
+      ∀ (d : D) (γ : Γ.subgroupOf N), (e (d, γ) : G) = i (δ d) * (γ : N) :=
+  Subgroup.exists_equiv_prod_subgroupOf h_triv hδ hδ_mem hΓ
 
 variable {G M : Type*} [Group G] [Group M] [TopologicalSpace G] [IsTopologicalGroup G]
   [PolishSpace G] (w : M → ℝ) [MeasurableSpace G] [BorelSpace G] [TopologicalSpace M]
@@ -463,51 +430,9 @@ lemma New.lintegral_iwasawa [PolishSpace M] [LocallyCompactSpace M]
       ∫⁻ n : N, f (i m * n * (i m)⁻¹) ∂lam = ENNReal.ofReal (w m) * ∫⁻ n : N, f n ∂lam)
     [IsMulRightInvariant lam] :
     ∃ d : ℝ≥0∞, ∀ f : G → ℝ≥0∞, Measurable f →
-      ∫⁻ k : K, ∫⁻ m : M, ∫⁻ n : N, f (i m * n * k) ∂lam ∂ν ∂κ = d * ∫⁻ g : G, f g ∂μ := by
-  -- Let `J f y` be the integral of `f (i m * n * y * k⁻¹)`; the left side is `J f 1`. Moving `y`
-  -- only divides `J f y` by `w`, so `J f 1 = ∫ g y * J f y` for a suitable weight `g`. After Fubini
-  -- and a translation of `y`, this is `∫ d x * f x`, where `d x`, an integral of `g`, is constant.
-  obtain ⟨β, hβ, hβ_int⟩ := (inferInstance : HasCutoff μ G).out
-  have hβ_one : ∫⁻ x, β x ∂μ = 1 := by simpa using hβ_int 1
-  let π : Measure ((M × N) × K) := (ν.prod lam).prod κ
-  let b (p : M × N) : G := i p.1 * p.2
-  have hπ (φ : G → K → ℝ≥0∞) (hφ : Measurable (uncurry φ)) :
-      ∫⁻ h, φ (b h.1) h.2 ∂π = ∫⁻ k : K, ∫⁻ m : M, ∫⁻ n : N, φ (i m * n) k ∂lam ∂ν ∂κ := by
-    rw [lintegral_prod_symm _ (by fun_prop)]
-    exact lintegral_congr fun k ↦ lintegral_prod _ (by fun_prop)
-  let J (f : G → ℝ≥0∞) (y : G) : ℝ≥0∞ := ∫⁻ h, f (b h.1 * y * h.2⁻¹) ∂π
-  have hJ (f : G → ℝ≥0∞) (hf : Measurable f) (y : G) :
-      J f y = ∫⁻ k : K, ∫⁻ m : M, ∫⁻ n : N, f (i m * n * y * k⁻¹) ∂lam ∂ν ∂κ :=
-    hπ (fun x k ↦ f (x * y * k⁻¹)) (by fun_prop)
-  have h_scale (y : G) : ∃ r : ℝ≥0∞, r ≠ 0 ∧ r ≠ ∞ ∧
-      ∀ f : G → ℝ≥0∞, Measurable f → r * J f y = J f 1 := by
-    obtain ⟨n, m, k, rfl⟩ := h_dec y
-    refine ⟨.ofReal (w m), (ofReal_pos.2 (hw_pos m)).ne', ofReal_ne_top, fun f hf ↦ ?_⟩
-    simpa only [hJ f hf, mul_one] using
-      ofReal_mul_lintegral_iwasawa_translate w ν κ i h_conj hf n m k
-  -- The weight `g` satisfies `g y * J f y = β y * J f 1`.
-  obtain ⟨g, hg, hgJ⟩ := exists_measurable_mul_eq_of_scale (fun f hf ↦ by fun_prop) h_scale hβ
-  let d (x : G) : ℝ≥0∞ := ∫⁻ h, g ((b h.1)⁻¹ * (x * h.2)) ∂π
-  have hd (x : G) : d x = d 1 := by
-    obtain ⟨n, m, k, rfl⟩ := h_dec x
-    have hd_eq (z : G) := hπ (fun y l ↦ g (y⁻¹ * (z * l))) (by fun_prop)
-    simpa only [d, hd_eq, one_mul] using lintegral_iwasawa_inv_mul_translate w ν κ i h_conj hg n m k
-  refine ⟨d 1, fun f hf ↦ ?_⟩
-  calc ∫⁻ k : K, ∫⁻ m : M, ∫⁻ n : N, f (i m * n * k) ∂lam ∂ν ∂κ
-    _ = J f 1 := by
-      rw [hJ f hf, ← lintegral_inv_eq_self]
-      simp
-    _ = ∫⁻ y, g y * J f y ∂μ := by simp [hgJ _ f hf, lintegral_mul_const _ hβ, hβ_one]
-    _ = ∫⁻ h, ∫⁻ y, g y * f (b h.1 * y * h.2⁻¹) ∂μ ∂π := by
-      simp (disch := fun_prop) only [J, ← lintegral_const_mul]
-      exact lintegral_lintegral_swap (by fun_prop)
-    _ = ∫⁻ h, ∫⁻ x, g ((b h.1)⁻¹ * (x * h.2)) * f x ∂μ ∂π := by
-      congr with ⟨p, k⟩
-      rw [← lintegral_mul_left_eq_self _ (b p)⁻¹, ← lintegral_mul_right_eq_self _ (k : G)]
-      simp [mul_assoc]
-    _ = ∫⁻ x, ∫⁻ h, g ((b h.1)⁻¹ * (x * h.2)) * f x ∂π ∂μ := lintegral_lintegral_swap (by fun_prop)
-    _ = ∫⁻ x, d x * f x ∂μ := lintegral_congr fun x ↦ lintegral_mul_const _ (by fun_prop)
-    _ = d 1 * ∫⁻ x, f x ∂μ := by simp_rw [hd, lintegral_const_mul _ hf]
+      ∫⁻ k : K, ∫⁻ m : M, ∫⁻ n : N, f (i m * n * k) ∂lam ∂ν ∂κ = d * ∫⁻ g : G, f g ∂μ :=
+  MeasureTheory.exists_lintegral_iwasawa_eq_mul (ν := ν) (κ := κ) (lam := lam) μ hN hw_pos hi
+    h_dec h_conj
 
 omit [TopologicalSpace M] [IsTopologicalGroup M] [MeasurableSpace M] [BorelSpace M] in
 /-- Let `i a` lie in the closed unimodular subgroup `N` only for `a = 1`, let `δ` be injective, and
