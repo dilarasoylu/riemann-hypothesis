@@ -179,8 +179,7 @@ theorem exists_hasNormalForm_jetSeries [Fintype n] [DecidableEq n] {ε : n → �
         ((V.jetSeries (c * P.jetScale s) f).map ιₚ) := by
   -- A resolution writes the series as a theta product times an integral series; such series have
   -- the normal form, and scaling by a `p`-integral number keeps it.
-  have hp_not_dvd : ¬p ∣ P.q₁ s := fun h_dvd ↦
-    hp_nonsplit (P.chiK_eq_one_of_dvd Fact.out h_dvd)
+  have hp_not_dvd : ¬p ∣ P.q₁ s := fun h ↦ hp_nonsplit (P.chiK_eq_one_of_dvd Fact.out h)
   obtain ⟨ϖ, l, hϖ, -, h_normalForm_thetaProd⟩ := P.exists_hasNormalForm s hp_nonsplit
   obtain ⟨J, _, u, m, h_resolution, hu, H, hH, h_theta⟩ :=
     exists_jetSeries_map_eq_thetaProd_pow_mul (N := 1) one_ne_zero (by simp) hf
@@ -226,7 +225,7 @@ theorem norm_jet_minorProd_jetSeries_le
           (c * P.jetScale s) f).map ιₚ)‖ ≤
       p ^ (-(predictedDivisibility P.d p (P.partner s p) κ N -
         card (P.Φ s) * N ^ 3 * (1 + Real.logb p (max (boxes κ N) 1 : ℕ))) : ℝ) := by
-  obtain ⟨ϖ, l, hϖ, h_form⟩ := exists_hasNormalForm_jetSeries hp_nonsplit hf hc
+  obtain ⟨_, _, hϖ, h_form⟩ := exists_hasNormalForm_jetSeries hp_nonsplit hf hc
   exact P.norm_jet_minorProd_le_of_hasNormalForm s hp_nonsplit hϖ h_form i' y
 
 /-- **Divisibility of Schur entries at a non-split prime `p`.** Let `f` be standard data of level
@@ -264,11 +263,9 @@ theorem norm_schurJet_jetSeries_le_of_charges
           gammaPrime P.d p * (B - boxes (eraseHeightOne κ erasedPlaces) N) -
           card (P.Φ s) * N ^ 3 * (1 + Real.logb p (max B 1 : ℕ))) : ℝ) := by
   -- Bound the Schur entry by a derivative along a product of minors, then use the normal form.
-  obtain ⟨ϖ, l, hϖ, h_form⟩ := exists_hasNormalForm_jetSeries hp_nonsplit hf hc
-  set F : MvPowerSeries (P.Φ s × n' × n) ℂ :=
-    ((stdSpace (E P s) n).hom (stdSpace (E P s) n')).jetSeries (c * P.jetScale s) f
-  obtain ⟨y, h_le_minorProd⟩ :=
-    exists_norm_schurJet_le_norm_jet_minorProd hκ (F.map ιₚ) i' i
+  obtain ⟨_, _, hϖ, h_form⟩ := exists_hasNormalForm_jetSeries hp_nonsplit hf hc
+  set F := ((stdSpace (E P s) n).hom (stdSpace (E P s) n')).jetSeries (c * P.jetScale s) f
+  obtain ⟨y, h_le_minorProd⟩ := exists_norm_schurJet_le_norm_jet_minorProd hκ (F.map ιₚ) i' i
   rw [show ιₚ (schurJet κ F i' i) = schurJet κ (F.map ιₚ) i' i by
     simp [schurJet, map_jet, map_schur hκ]]
   exact h_le_minorProd.trans (P.norm_jet_minorProd_le_of_charges s hp_nonsplit hϖ h_form
