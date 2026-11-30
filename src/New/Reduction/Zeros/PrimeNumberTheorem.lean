@@ -2,17 +2,18 @@ module
 
 import Mathlib.MeasureTheory.Function.Floor
 public import New.Reduction.Zeros.PrimeError
-import TauCeti.NumberTheory.ArithmeticDirichletSeries.Riesz.SummatoryTail
+import TauCeti.NumberTheory.LFunctions.Zeros.OneSidedBound.Remainder
 import Lib.Analytic.PrimeNumberTheorem.Tauberian
 import Lib.Analytic.PrimeNumberTheorem.ZeroFreeRegion
 
 /-!
 # The prime number theorem for the remainders `R_q`
 
-Let `d` be a prime and `q ≥ 1`. The remainder `R_q(y)` is an integral of the error `𝓔_q(t)` in the
-weighted count (`primeRemainder_eq_integral_countError_sub`), so it varies slowly. For odd `d` prime
-to `q` its absolute value is at most `(log y) ^ (-B)` for all large `y`, for every natural number
-`B`; so it tends to `0`, which characterises the constant `c_q` in its definition.
+Let `d` be a prime and `q ≥ 1`. The remainder `R_q(y)` varies slowly (`abs_primeRemainder_sub_le`),
+which follows from Tau Ceti's elementary bound `TauCeti.OneSidedBound.abs_primeRemainder_sub_le`.
+For odd `d` prime to `q` its absolute value is at most `(log y) ^ (-B)` for all large `y`, for
+every natural number `B`, so it tends to `0`, which characterises the constant `c_q` in its
+definition.
 
 Notions from other files:
 * `lambdaKResidueClass d q n` is `λ(n) = Λ(n) (1 - (n/d))` for `n ≡ 1` mod `q`, and `0` for other
@@ -35,108 +36,56 @@ the smoothed sum `∑_{n ≤ y} λ(n) (1/n - 1/y)` over the prime powers `n ≡ 
 
 @[expose] public section
 
-open ArithmeticFunction.vonMangoldt Complex Filter Finset MeasureTheory Nat Real Topology
+open ArithmeticFunction.vonMangoldt Complex Filter Finset MeasureTheory Nat Real
 
 namespace New
 
 variable {d : ℕ} [Fact d.Prime] {q : ℕ} [NeZero q]
 
-/-- Chebyshev's bound with a round constant: `∑_{n ≤ z} Λ(n) ≤ 6 z` for `z ≥ 0`. -/
-lemma sum_Icc_vonMangoldt_le_six_mul {z : ℝ} (hz : 0 ≤ z) : ∑ n ∈ Icc 0 ⌊z⌋₊, Λ n ≤ 6 * z :=
-  calc ∑ n ∈ Icc 0 ⌊z⌋₊, Λ n = Chebyshev.psi z := (Chebyshev.psi_eq_sum_Icc z).symm
-    _ ≤ (Real.log 4 + 4) * z := Chebyshev.psi_le_const_mul_self hz
-    _ ≤ 6 * z := by gcongr; linarith [log_four_eq, log_two_lt_d9]
-
-variable (d q) in
-/-- The error `𝓔_q(t) = ∑_{n ≤ t} λ(n) - t / φ(q)` in the count with the weights
-`λ = lambdaKResidueClass d q`, that is `λ(n) = Λ(n) (1 - (n/d))` for `n ≡ 1` mod `q` and `λ(n) = 0`
-otherwise. -/
-noncomputable def countError (t : ℝ) : ℝ := ∑ n ∈ Icc 0 ⌊t⌋₊, lambdaKResidueClass d q n - t / φ q
-
-/-- Let `d` be a prime and `q ≠ 0`, and let `λ(n) = lambdaKResidueClass d q n` be `Λ(n) (1 - (n/d))`
-for `n ≡ 1` mod `q` and `0` otherwise. The error `𝓔_q(t) = countError d q t`, that is
-`∑_{n ≤ t} λ(n) - t / φ(q)`, satisfies `|𝓔_q(t)| ≤ 13 t` for `t ≥ 0`, by Chebyshev's bound. -/
-lemma abs_countError_le {t : ℝ} (ht : 0 ≤ t) : |countError d q t| ≤ 13 * t := by
-  have h_sum : ∑ n ∈ Icc 0 ⌊t⌋₊, lambdaKResidueClass d q n ≤ 2 * (6 * t) := by
-    grw [lambdaKResidueClass_le_two_mul_vonMangoldt, ← mul_sum, sum_Icc_vonMangoldt_le_six_mul ht]
-  grw [countError, abs_sub, abs_of_nonneg (sum_nonneg fun n _ ↦ lambdaKResidueClass_nonneg d q n),
-    abs_of_nonneg (by positivity), h_sum,
-    div_le_self ht (mod_cast totient_pos.2 (NeZero.pos q) : (1 : ℝ) ≤ φ q)]
-  linarith
-
-omit [NeZero q] in
-/-- Let `d` be a prime and let `λ(n) = lambdaKResidueClass d q n` be `Λ(n) (1 - (n/d))` for `n ≡ 1`
-mod `q` and `0` otherwise. For the error `𝓔_q(t) = countError d q t`, that is
-`∑_{n ≤ t} λ(n) - t / φ(q)`, the function `𝓔_q(t) t⁻²` is integrable on every interval `[y, z]` with
-`1 ≤ y ≤ z`. -/
-lemma intervalIntegrable_countError_div_sq {y z : ℝ} (hy : 1 ≤ y) (hyz : y ≤ z) :
-    IntervalIntegrable (fun t : ℝ ↦ countError d q t / t ^ 2) volume y z := by
-  have h_ne (t : ℝ) (ht : t ∈ Set.Icc y z) : t ^ 2 ≠ 0 := by positivity [hy.trans ht.1]
-  have h_sum : IntegrableOn (fun t : ℝ ↦ (t ^ 2)⁻¹ * ∑ n ∈ Icc 0 ⌊t⌋₊, lambdaKResidueClass d q n)
-      (Set.Icc y z) := integrableOn_mul_sum_Icc _ (zero_le_one.trans hy)
-    (ContinuousOn.integrableOn_Icc (by fun_prop (disch := assumption)))
-  have h_main : IntegrableOn (fun t : ℝ ↦ t / φ q / t ^ 2) (Set.Icc y z) :=
-    ContinuousOn.integrableOn_Icc (by fun_prop (disch := assumption))
-  rw [intervalIntegrable_iff_integrableOn_Icc_of_le hyz]
-  exact (h_sum.sub h_main).congr (.of_forall fun t ↦ by simp [countError, field])
-
-/-- For `y ≥ 1` the remainder `R_q = primeRemainder d q`, that is `R_q(y) = ∑_{n ≤ y} λ(n) (1/n -
-1/y) - log y / φ(q) - c_q` with `c_q = re G_q(1)`, equals `∫₁^y 𝓔_q(t) t⁻² dt - c_q`, where
-`𝓔_q(t) = countError d q t` is `∑_{n ≤ t} λ(n) - t / φ(q)`. -/
-lemma primeRemainder_eq_integral_countError_sub {y : ℝ} (hy : 1 ≤ y) :
-    primeRemainder d q y = (∫ t in 1..y, countError d q t / t ^ 2) - re (logDerivMean d q 1) := by
-  have count (t : ℝ) : (countError d q t : ℂ) =
-      (∑ n ∈ Icc 1 ⌊t⌋₊, (lambdaKResidueClass d q n : ℂ)) - (φ q : ℂ)⁻¹ * t := by
-    simp [countError, Icc_eq_cons_Ioc (Nat.zero_le _), ← Icc_add_one_left_eq_Ioc,
-      lambdaKResidueClass, residueClass, div_eq_inv_mul]
-  apply Complex.ofReal_injective
-  rw [primeRemainder_eq_normalized_rieszSum (zero_lt_one.trans_le hy),
-    TauCeti.rieszSum_div_sub_log_eq_integral _ _ hy, Complex.ofReal_sub,
-    intervalIntegral.integral_of_le hy]
-  simp_rw [← integral_complex_ofReal, Complex.ofReal_div, Complex.ofReal_pow, count]
-
-/-- Let `d` be prime and `q ≠ 0`. Write `λ(n) = Λ(n) (1 - (n/d))` for `n ≡ 1` mod `q` and
-`λ(n) = 0` otherwise. The remainder `R_q(y) = ∑_{n ≤ y} λ(n) (1/n - 1/y) - log y / φ(q) - c_q`
-satisfies `|R_q(z) - R_q(y)| ≤ 13 log (z / y)` for `1 ≤ y ≤ z`, by integrating
-`|countError d q t| / t² ≤ 13 / t`. -/
-lemma abs_primeRemainder_sub_le_log {y z : ℝ} (hy : 1 ≤ y) (hyz : y ≤ z) :
-    |primeRemainder d q z - primeRemainder d q y| ≤ 13 * Real.log (z / y) := by
-  have hy_pos : 0 < y := zero_lt_one.trans_le hy
-  calc |primeRemainder d q z - primeRemainder d q y| = ‖∫ t in y..z, countError d q t / t ^ 2‖ := by
-        rw [primeRemainder_eq_integral_countError_sub hy,
-          primeRemainder_eq_integral_countError_sub (hy.trans hyz),
-          sub_sub_sub_cancel_right, intervalIntegral.integral_interval_sub_left
-            (intervalIntegrable_countError_div_sq le_rfl (hy.trans hyz))
-            (intervalIntegrable_countError_div_sq le_rfl hy), norm_eq_abs]
-    _ ≤ ∫ t in y..z, 13 * (1 / t) := by
-      apply intervalIntegral.norm_integral_le_of_norm_le hyz
-      · refine .of_forall fun t ht ↦ ?_
-        have ht_pos : 0 < t := hy_pos.trans ht.1
-        rw [Real.norm_eq_abs, abs_div, abs_of_pos (pow_pos ht_pos 2)]
-        calc |countError d q t| / t ^ 2 ≤ (13 * t) / t ^ 2 :=
-              div_le_div_of_nonneg_right (abs_countError_le ht_pos.le) (sq_nonneg t)
-          _ = 13 * (1 / t) := by field_simp
-      · exact ContinuousOn.intervalIntegrable_of_Icc hyz
-          (continuousOn_const.mul (continuousOn_const.div continuousOn_id
-            fun t ht ↦ (hy_pos.trans_le ht.1).ne'))
-    _ = 13 * Real.log (z / y) := by
-      rw [intervalIntegral.integral_const_mul, integral_one_div_of_pos hy_pos (hy_pos.trans_le hyz)]
+/-- The difference of `primeRemainder` at two points agrees with the difference of Tau Ceti's
+`TauCeti.OneSidedBound.primeRemainder`, since the additive constants cancel. -/
+private lemma primeRemainder_sub_eq_tauCeti (y z : ℝ) :
+    primeRemainder d q z - primeRemainder d q y =
+      TauCeti.OneSidedBound.primeRemainder d q z -
+        TauCeti.OneSidedBound.primeRemainder d q y := by
+  have h_sum (x : ℝ) : lambdaKSum d q 0 x - lambdaKSum d q 1 x =
+      ∑ n ∈ Icc 1 ⌊x⌋₊, TauCeti.OneSidedBound.primeWeight d q n * (1 / n - 1 / x) := by
+    rw [lambdaKSum, lambdaKSum, pow_zero, div_one, pow_one, sum_div, ← sum_sub_distrib]
+    refine sum_congr rfl fun n hn ↦ ?_
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.pos_iff_ne_zero.1 (mem_Icc.1 hn).1)
+    have h_wt : lambdaKResidueClass d q n = TauCeti.OneSidedBound.primeWeight d q n := by
+      simp [lambdaKResidueClass, TauCeti.OneSidedBound.primeWeight_def, residueClass,
+        chiK_eq_legendreSym, Set.indicator]
+    rw [h_wt]
+    field_simp [hn_ne]
+  simp only [primeRemainder, TauCeti.OneSidedBound.primeRemainder_def, h_sum]
+  ring
 
 /-- For `1 ≤ y ≤ z`, the change in the weighted prime remainder is at most `13 (z - y) / y`. -/
 lemma abs_primeRemainder_sub_le {y z : ℝ} (hy : 1 ≤ y) (hyz : y ≤ z) :
     |primeRemainder d q z - primeRemainder d q y| ≤ 13 * ((z - y) / y) := by
-  have hy_pos : 0 < y := zero_lt_one.trans_le hy
-  calc |primeRemainder d q z - primeRemainder d q y| ≤ 13 * Real.log (z / y) :=
-        abs_primeRemainder_sub_le_log hy hyz
-    _ ≤ 13 * (z / y - 1) := by
-      grw [Real.log_le_sub_one_of_pos (div_pos (hy_pos.trans_le hyz) hy_pos)]
-    _ = 13 * ((z - y) / y) := by rw [sub_div, div_self hy_pos.ne']
+  rw [primeRemainder_sub_eq_tauCeti, ← mul_div_assoc]
+  exact TauCeti.OneSidedBound.abs_primeRemainder_sub_le d q (zero_lt_one.trans_le hy) hyz
 
-/-- In logarithmic coordinates the weighted prime remainder is 13-Lipschitz on `[0, ∞)`. -/
-lemma abs_primeRemainder_exp_sub_le {u v : ℝ} (hu : 0 ≤ u) (huv : u ≤ v) :
-    |primeRemainder d q (rexp v) - primeRemainder d q (rexp u)| ≤ 13 * (v - u) := by
-  simpa only [← Real.exp_sub, Real.log_exp] using
-    (abs_primeRemainder_sub_le_log (d := d) (q := q) (one_le_exp hu) (exp_le_exp.2 huv))
+/-- In logarithmic coordinates the weighted prime remainder is 26-Lipschitz on unit steps in
+`[0, ∞)`. -/
+private lemma abs_primeRemainder_exp_sub_le {u v : ℝ} (hu : 0 ≤ u) (huv : u ≤ v)
+    (hvu : v ≤ u + 1) :
+    |primeRemainder d q (rexp v) - primeRemainder d q (rexp u)| ≤ 26 * (v - u) := by
+  have h_step := abs_primeRemainder_sub_le (d := d) (q := q) (one_le_exp hu) (exp_le_exp.2 huv)
+  have h_ratio : (rexp v - rexp u) / rexp u = rexp (v - u) - 1 := by
+    rw [sub_div, div_self (exp_pos u).ne', ← Real.exp_sub]
+  have h_exp : rexp (v - u) - 1 ≤ 2 * (v - u) := by
+    have h_abs : |v - u| ≤ 1 := by
+      rw [abs_of_nonneg (sub_nonneg.2 huv)]
+      linarith
+    have h_bd := Real.exp_bound h_abs one_pos
+    simp only [sum_range_one, pow_zero, Nat.factorial_zero, Nat.cast_one, div_one, pow_one,
+      Nat.succ_eq_add_one, Nat.factorial_one, mul_one, abs_of_nonneg (sub_nonneg.2 huv),
+      Nat.cast_add] at h_bd
+    linarith [(abs_le.1 h_bd).2]
+  rw [h_ratio] at h_step
+  linarith
 
 /-- For a character `ψ` mod `q` let `L_ψ = entireL ψ` be `L(s, ψ)`, times `s - 1` if `ψ` is
 principal, and let `ψ' = quadTwist ψ d` be `ψ (·/d)`. If all `logDeriv L_ψ` and `logDeriv L_ψ'` have
@@ -200,7 +149,7 @@ theorem eventually_abs_primeRemainder_exp_le_inv_pow (hd : d ≠ 2) (h_cop : q.C
       ∫ v : ℝ in Set.Ioi 0, (primeRemainder d q (rexp v) : ℂ) * cexp ((1 - s) * v) := by
     simp [F, integral_primeRemainder hd h_cop hs, ofReal_re_logDerivMean_one hd h_cop]
   exact eventually_abs_le_inv_pow_of_transform (by fun_prop [primeRemainder, lambdaKSum])
-    (fun _ _ hu huv _ ↦ abs_primeRemainder_exp_sub_le hu huv)
+    (fun _ _ hu huv hvu ↦ abs_primeRemainder_exp_sub_le hu huv hvu)
     h_transform eventually_norm_logDerivMean_div_le B
 
 end New
