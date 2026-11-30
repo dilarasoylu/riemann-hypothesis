@@ -106,26 +106,25 @@ lemma exists_enum_prod_le {ι : Type*} [DecidableEq ι] (d : ι → NNReal) (S :
     ∃ ρ : ℕ → NNReal,
       ∑ i ∈ range #S, ρ i = ∑ a ∈ S, d a ∧ ∀ A ⊆ S, ∏ a ∈ A, d a ≤ ∏ i ∈ range #A, ρ i := by
   induction S using induction_on_max_value d with
-    | empty => simp
-    | insert a S ha h_max ih =>
-      obtain ⟨ρ, h_sum, h_prod⟩ := ih
-      -- Put the largest value `d a` in front of the list for `S`.
-      let ρ' : ℕ → NNReal
-        | 0 => d a
-        | i + 1 => ρ i
-      refine ⟨ρ', by simp [ρ', sum_range_succ', add_comm, h_sum, ha], fun A h_A_subset ↦ ?_⟩
-      obtain rfl | ⟨c, hc⟩ : A = ∅ ∨ A.Nonempty := A.eq_empty_or_nonempty
-      · simp
-      -- Remove from `A` one element `b` (namely `a`, if present) so that the rest lies in `S`.
-      obtain ⟨b, hb, h_sub, h_le⟩ : ∃ b ∈ A, A.erase b ⊆ S ∧ d b ≤ d a := by
-        by_cases haA : a ∈ A
-        · exact ⟨a, haA, fun x hx ↦ (mem_insert.mp (h_A_subset (mem_of_mem_erase hx))).resolve_left
-            (ne_of_mem_erase hx), le_rfl⟩
-        · exact ⟨c, hc, fun x hx ↦ (mem_insert.mp (h_A_subset (mem_of_mem_erase hx))).resolve_left
-            fun hxa ↦ haA (hxa ▸ mem_of_mem_erase hx),
-            h_max c ((mem_insert.mp (h_A_subset hc)).resolve_left fun hca ↦ haA (hca ▸ hc))⟩
-      rw [← prod_erase_mul A d hb, ← card_erase_add_one hb, prod_range_succ']
-      exact mul_le_mul' (h_prod _ h_sub) h_le
+  | empty => simp
+  | insert a S ha h_max ih =>
+    obtain ⟨ρ, h_sum, h_prod⟩ := ih
+    -- Put the largest value `d a` in front of the list for `S`.
+    let ρ' : ℕ → NNReal
+      | 0 => d a
+      | i + 1 => ρ i
+    refine ⟨ρ', by simp [ρ', sum_range_succ', add_comm, h_sum, ha], fun A h_sub ↦ ?_⟩
+    obtain rfl | ⟨c, hc⟩ := A.eq_empty_or_nonempty
+    · simp
+    -- Remove from `A` one element `b` (namely `a`, if present) so that the rest lies in `S`.
+    obtain ⟨b, hb, h_erase, h_le⟩ : ∃ b ∈ A, A.erase b ⊆ S ∧ d b ≤ d a := by
+      by_cases haA : a ∈ A
+      · exact ⟨a, haA, fun x hx ↦ (mem_insert.1 (h_sub (mem_of_mem_erase hx))).resolve_left
+          (ne_of_mem_erase hx), le_rfl⟩
+      · have hAS : A ⊆ S := (subset_insert_iff_of_notMem haA).1 h_sub
+        exact ⟨c, hc, (erase_subset c A).trans hAS, h_max c (hAS hc)⟩
+    rw [← prod_erase_mul A d hb, ← card_erase_add_one hb, prod_range_succ']
+    exact mul_le_mul' (h_prod _ h_erase) h_le
 
 omit [Fintype Φ] [DecidableEq Φ] [∀ τ : Φ, DecidableEq (n τ)] in
 /-- The rows in one column of a column filling are distinct. -/
@@ -181,9 +180,8 @@ lemma dotProduct_weylGram_schur_diagonal_le (d : ∀ τ : Φ, n τ → NNReal) (
         ∑ T : ColumnFilling n κ, (entry T : ℂ) * (‖(F *ᵥ η) T‖ : ℂ) ^ 2 := by
     rw [h_gram, Matrix.mul_assoc, fillingMatrixOver_mul_schur, minorsMatrix_diagonal,
       ← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec, ← mulVec_mulVec, dotProduct]
-    refine sum_congr rfl fun T _ ↦ ?_
-    rw [mulVec_diagonal, Pi.star_apply, Complex.star_def, mul_left_comm, conj_mul']
-    simp only [entry, NNReal.coe_prod, ofReal_prod, F]
+    exact sum_congr rfl fun T _ ↦ by
+      simp [entry, F, mulVec_diagonal, mul_left_comm, conj_mul']
   have h_norm : (weylNormSq η : ℂ) = ∑ T : ColumnFilling n κ, (‖(F *ᵥ η) T‖ : ℂ) ^ 2 := by
     rw [coe_weylNormSq, h_gram, ← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec]
     simp [dotProduct, conj_mul']
@@ -214,37 +212,22 @@ lemma prod_pow_diagramWeight_eq (hF : FitsRanks n n' κ) (ρ : Φ → ℕ → NN
     simp only [P, Finsupp.add_apply, pow_add, prod_mul_distrib]
   have hP_sum {α : Type} (s : Finset α) (g : α → Φ × ℕ →₀ ℕ) :
       P (∑ a ∈ s, g a) = ∏ a ∈ s, P (g a) := by
-    -- Move the product over `s` through the place and row products, then combine the powers.
-    unfold P
-    rw [prod_comm (s := s)]
-    refine prod_congr rfl fun τ _ ↦ ?_
-    rw [prod_comm (s := s)]
-    exact prod_congr rfl fun i _ ↦ by
-      rw [Finsupp.finsetSum_apply, prod_pow_eq_pow_sum]
+    simp only [P, Finsupp.finsetSum_apply, ← prod_pow_eq_pow_sum]
+    rw [prod_comm]
+    exact prod_congr rfl fun _ _ ↦ prod_comm
   have hP_smul (c : ℕ) (w) : P (c • w) = P w ^ c := by
     simp only [P, Finsupp.smul_apply, smul_eq_mul, mul_comm c, pow_mul, prod_pow]
   have hP_single (τ : Φ) {i : ℕ} (hi : i < rankAt n τ) :
       P (Finsupp.single (τ, i) 1) = ρ τ i := by
-    simp only [P, Finsupp.single_apply, Prod.mk.injEq]
-    rw [prod_eq_single τ
-      (fun τ' _ hτ' ↦ prod_eq_one fun _ _ ↦ by rw [ite_eq_right (fun h ↦ hτ' h.1.symm), pow_zero])
-      (fun h ↦ absurd (mem_univ τ) h)]
-    rw [prod_eq_single i (fun j _ hj ↦ by rw [ite_eq_right (fun h ↦ hj h.2.symm), pow_zero])
-      (fun h ↦ absurd (mem_range.mpr hi) h)]
-    rw [ite_eq_left ⟨rfl, rfl⟩, pow_one]
+    simp [P, Finsupp.single_apply, Prod.mk.injEq, ite_and, prod_ite_eq, hi]
   change P (diagramWeight (rankAt n') κ) = _
   rw [diagramWeight_eq_of_fitsRanks hF, hP_add, mul_comm, diagramWeight]
+  simp only [hP_sum, hP_smul, ← Fin.prod_univ_eq_prod_range]
   congr 1
-  · rw [hP_sum]
-    refine prod_congr rfl fun τ _ ↦ ?_
-    rw [hP_smul, hP_sum]
-    exact congrArg (· ^ _) (prod_congr rfl fun i hi ↦ hP_single τ (mem_range.mp hi))
-  · rw [hP_sum]
-    refine prod_congr rfl fun τ _ ↦ ?_
-    rw [hP_sum, ← Fin.prod_univ_eq_prod_range]
-    refine prod_congr rfl fun h _ ↦ ?_
-    rw [hP_smul, hP_sum]
-    exact congrArg (· ^ _) (prod_congr rfl fun i hi ↦ hP_single τ ((mem_range.mp hi).trans h.isLt))
+  · exact prod_congr rfl fun τ _ ↦ congrArg (· ^ _) <|
+      prod_congr rfl fun i _ ↦ hP_single τ i.isLt
+  · exact prod_congr rfl fun τ _ ↦ prod_congr rfl fun h _ ↦ congrArg (· ^ _) <|
+      prod_congr rfl fun i _ ↦ hP_single τ (i.isLt.trans h.isLt)
 
 /-- Let `z τ` be complex `n' τ × n τ` matrices, and assume `FitsRanks n n' κ`: at each `τ`,
 `#(n τ) ≤ #(n' τ)` and `κ τ h = 0` for `#(n τ) < h < #(n' τ)`. There are numbers `ρ τ i ≥ 0` (in the
@@ -268,12 +251,8 @@ lemma weylNormSq_schur_le (hF : FitsRanks n n' κ) (z : ∀ τ : Φ, Matrix (n' 
   have h_herm (τ : Φ) : ((z τ)ᴴ * z τ).IsHermitian := (z τ).isHermitian_conjTranspose_mul_self
   let d (τ : Φ) (a : n τ) : NNReal :=
     ⟨(h_herm τ).eigenvalues a, (z τ).eigenvalues_conjTranspose_mul_self_nonneg a⟩
-  have hd (τ : Φ) (a : n τ) : d τ a = (h_herm τ).eigenvalues a := rfl
-  have h_enum (τ : Φ) : ∃ ρ : ℕ → NNReal,
-      ∑ i ∈ range #(univ : Finset (n τ)), ρ i = ∑ a : n τ, d τ a ∧
-        ∀ A ⊆ (univ : Finset (n τ)), ∏ a ∈ A, d τ a ≤ ∏ i ∈ range #A, ρ i :=
-    exists_enum_prod_le (d τ) univ
-  choose ρ h_sum h_prod using h_enum
+  have hd (τ : Φ) (a : n τ) : (d τ a : ℝ) = (h_herm τ).eigenvalues a := rfl
+  choose ρ h_sum h_prod using fun τ ↦ exists_enum_prod_le (d τ) univ
   refine ⟨ρ, fun τ ↦ ?_, fun ξ ↦ ?_⟩
   · have h_trace : ∑ a, (d τ a : ℝ) = ∑ a, ∑ b, ‖z τ a b‖ ^ 2 := by
       simpa [← ofReal_inj, hd, conj_mul'] using
@@ -286,7 +265,9 @@ lemma weylNormSq_schur_le (hF : FitsRanks n n' κ) (z : ∀ τ : Φ, Matrix (n' 
   -- The columns of height `#(n τ)` give powers of `det (zᴴ z)`, the product of all eigenvalues.
   let c : NNReal := ∏ τ : Φ, (∏ a : n τ, d τ a) ^ schurDetExp n n' κ τ
   have h_det : ∏ τ : Φ, ((z τ)ᴴ * z τ).det ^ schurDetExp n n' κ τ = c := by
-    simp [c, hd, (h_herm _).det_eq_prod_eigenvalues]
+    simp only [c, (h_herm _).det_eq_prod_eigenvalues]
+    push_cast
+    simp [hd]
   -- By `schur_conjTranspose_weylGram_schur`, conjugation by `schur κ U` passes inside `schur κ`.
   let G : Matrix (WeylIndexFamily n κ) (WeylIndexFamily n κ) ℂ := weylGramOver
   let η : WeylIndexFamily n κ → ℂ := schur κ (star U) *ᵥ ξ
@@ -307,15 +288,13 @@ lemma weylNormSq_schur_le (hF : FitsRanks n n' κ) (z : ∀ τ : Φ, Matrix (n' 
       rw [← h_norm]
       exact mul_le_mul_of_nonneg_left (dotProduct_weylGram_schur_diagonal_le d ρ
         (fun τ A ↦ h_prod τ A (subset_univ A)) η) (mod_cast c.coe_nonneg)
-  have h_le : c * N ≤
-      ∏ τ : Φ, ∏ i ∈ range (rankAt n τ), ρ τ i ^ diagramWeight (rankAt n') κ (τ, i) := by
-    rw [prod_pow_diagramWeight_eq hF]
-    exact mul_le_mul' (prod_le_prod fun τ _ ↦ pow_le_pow_left' (h_prod τ univ subset_rfl) _) le_rfl
   calc weylNormSq (schur κ z *ᵥ ξ)
-    _ ≤ c * (N * weylNormSq ξ) := mod_cast h_bound
-    _ ≤ _ := by
-      rw [← mul_assoc, ← NNReal.coe_mul]
-      exact mul_le_mul_of_nonneg_right (mod_cast h_le) (weylNormSq_nonneg ξ)
+    _ ≤ (c * N : NNReal) * weylNormSq ξ := by
+      rw [NNReal.coe_mul, mul_assoc]
+      exact mod_cast h_bound
+    _ ≤ _ := mul_le_mul_of_nonneg_right (mod_cast (prod_pow_diagramWeight_eq hF ρ).symm ▸
+      mul_le_mul' (prod_le_prod fun τ _ ↦ pow_le_pow_left' (h_prod τ univ subset_rfl) _) le_rfl)
+      (weylNormSq_nonneg ξ)
 
 end New
 
@@ -349,9 +328,9 @@ lemma weylRep_map {κ : T → ℕ → ℕ} {e : T → ℤ} (f : R →+* S) (g : 
     ((Units.map f.toMonoidHom (∏ τ, (g τ).det ^ e τ) : Sˣ) : S)
   refine congrArg Units.val ?_
   rw [map_prod]
-  refine Finset.prod_congr rfl fun τ _ ↦ ?_
-  rw [map_zpow]
-  exact congrArg (· ^ e τ) (Units.ext (f.map_det (g τ).val).symm)
+  exact Finset.prod_congr rfl fun τ _ ↦ by
+    rw [map_zpow]
+    exact congrArg (· ^ e τ) (Units.ext (f.map_det (g τ).val).symm)
 
 /-- Integrality: if every g_τ is an invertible matrix over the subring A (with inverse over A,
 `New.intGL`), then every entry of `New.weylRep` κ e g lies in A. -/
@@ -404,11 +383,9 @@ lemma gramForm_conjWeylRep {κ : T → ℕ → ℕ} {e : T → ℤ} (x : T → U
     refine Finset.prod_congr rfl fun τ _ ↦ ?_
     rw [Units.coeHom_apply, Units.val_zpow_eq_zpow_val]
     rfl
-  -- The determinant factor has absolute value one.
+  -- The determinant factor has absolute value one, and `schur κ g` preserves the Gram matrix.
   have h_factor : (∏ τ, (g τ).det ^ e τ) * ∏ τ, conj (g τ).det ^ e τ = 1 := by
     simp [← Finset.prod_mul_distrib, ← mul_zpow, h_det]
-  -- By `GL.schur_conjTranspose_weylGram_schur` the Schur matrix of unitary matrices keeps the Gram
-  -- matrix.
   have h_gram : (schur κ g)ᴴ * ((weylGram _ κ).map (↑) * schur κ g) = (weylGram _ κ).map (↑) := by
     simp [GL.schur_conjTranspose_weylGram_schur .refl, h_unitary]
   simp [h_rep, gramForm, star_mulVec, dotProduct_mulVec, h_gram, ← mul_assoc, h_factor]
