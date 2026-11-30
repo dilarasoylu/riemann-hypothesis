@@ -2,6 +2,7 @@ module
 
 import TauCeti.Algebra.Group.Semiconj
 import TauCeti.RepresentationTheory.Irreducible.ConjugatePow
+import TauCeti.RingTheory.MvPolynomial.Symmetric.NewtonIdentities
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.RingTheory.Coalgebra.IsFrobenius
 import Mathlib.RingTheory.Etale.Weakly
@@ -295,23 +296,6 @@ private lemma newtonPoly_succ (j m : ℕ) :
     newtonPoly (j + 1) m = (X m * newtonPoly j 1 - j • newtonPoly j (m + 1) : MvPolynomial ℕ k) :=
   rfl
 
-/-- How `newtonPoly` changes when a new element `a` adds `a ^ m` to each power sum `p m`: evaluated
-at `a ^ m + p m`, `newtonPoly (j + 1) m` is its value at `p` plus `j a` times that of
-`newtonPoly j m` plus `a ^ m` times that of `newtonPoly j 1`. -/
-private lemma eval_add_pow_newtonPoly_succ (a : k) (p : ℕ → k) (j m : ℕ) :
-    eval (fun m ↦ a ^ m + p m) (newtonPoly (j + 1) m) =
-      eval p (newtonPoly (j + 1) m) + j * a * eval p (newtonPoly j m) +
-        a ^ m * eval p (newtonPoly j 1) := by
-  induction j generalizing m with
-  | zero => simp [newtonPoly_succ, newtonPoly_zero, add_comm]
-  | succ j ih =>
-    -- unfold `newtonPoly (j + 2) m` and apply `ih` at `1` and at `m + 1`
-    simp only [newtonPoly_succ (j + 1), map_sub, map_mul, map_nsmul, eval_X, ih]
-    -- unfold `newtonPoly (j + 1) m` from the right-hand side
-    simp only [newtonPoly_succ j, map_sub, map_mul, eval_X, nsmul_eq_mul, map_natCast]
-    push_cast
-    ring
-
 /-- The polynomials `newtonPoly j m` over `k` in variables X_0, X_1, … are defined by
 `newtonPoly 0 m = 1` and `newtonPoly (j + 1) m = X m * newtonPoly j 1 - j • newtonPoly j (m + 1)`.
 Newton's identities: for a multiset `s` in `k`, evaluating `newtonPoly j 1` at X_m ↦ ∑_{a ∈ s} a ^ m
@@ -319,29 +303,39 @@ Newton's identities: for a multiset `s` in `k`, evaluating `newtonPoly j 1` at X
 lemma eval_newtonPoly (s : Multiset k) :
     ∀ j : ℕ, eval (fun m : ℕ ↦ (s.map fun a : k ↦ a ^ m).sum) (newtonPoly j 1) =
       j.factorial * s.esymm j := by
-  -- Newton's identities, by induction on `s`: `add_pow_eval` says how `newtonPoly` changes when a
-  -- new element `a` adds `a ^ m` to each power sum `p m`.
-  have add_pow_eval (a : k) (p : ℕ → k) (j m : ℕ) :
-      eval (fun m ↦ a ^ m + p m) (newtonPoly (j + 1) m) =
-        eval p (newtonPoly (j + 1) m) + j * a * eval p (newtonPoly j m) +
-          a ^ m * eval p (newtonPoly j 1) :=
-    eval_add_pow_newtonPoly_succ a p j m
-  have const_coeff (j m : ℕ) : (newtonPoly (j + 1) m).constantCoeff = (0 : k) := by
-    induction j generalizing m <;> simp_all [newtonPoly_succ]
-  intro j
-  induction s using Multiset.induction generalizing j with
-  | empty =>
-    -- all power sums are zero, so only the constant coefficient is left
-    cases j <;>
-      simp [newtonPoly_zero, const_coeff, Multiset.powersetCard_zero_right, Multiset.esymm]
-  | cons a s ih =>
-    rcases j with _ | j
-    · simp [newtonPoly_zero, Multiset.esymm]
-    -- The power sums of `a ::ₘ s` are `a ^ m` plus those of `s`; `add_pow_eval` and `ih` expand
-    -- the left side, and `esymm (j + 1)` of `a ::ₘ s` is `esymm (j + 1) + a * esymm j` of `s`.
-    simp only [Multiset.map_cons, Multiset.sum_cons, add_pow_eval, ih]
-    simp [Nat.factorial_succ, Multiset.sum_map_mul_left, Multiset.esymm, mul_assoc]
-    ring
+  let p (m : ℕ) : k := (s.map fun a : k ↦ a ^ m).sum
+  -- Newton's identity `Multiset.mul_esymm_eq_sum`, written over `range (j + 1)` and scaled by `j!`.
+  have h_newton (j : ℕ) :
+      (-1 : k) ^ j * j.factorial *
+          ∑ i ∈ range (j + 1), (-1 : k) ^ i * s.esymm i * p (j + 1 - i) =
+        (j + 1).factorial * s.esymm (j + 1) := by
+    have h := congrArg ((j.factorial : k) * ·) (s.mul_esymm_eq_sum (j + 1))
+    rw [Finset.sum_filter, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
+      (fun x y ↦ if x < j + 1 then (-1 : k) ^ x * s.esymm x * p y else 0),
+      Finset.sum_range_succ] at h
+    rw [Finset.sum_congr rfl fun i hi ↦ ite_eq_left (mem_range.1 hi)] at h
+    simp only [lt_self_iff_false, ↓reduceIte, add_zero, pow_succ, mul_neg, mul_one, neg_neg] at h
+    rw [Nat.factorial_succ, Nat.cast_mul]
+    linear_combination -h
+  -- Expanding `newtonPoly (j + 1) m` inductively gives the alternating sum against `p`.
+  have h_eval (j : ℕ) : ∀ m : ℕ, eval p (newtonPoly (j + 1) m) =
+      (-1 : k) ^ j * j.factorial *
+        ∑ i ∈ range (j + 1), (-1 : k) ^ i * s.esymm i * p (j + m - i) := by
+    induction j with
+    | zero => exact fun m ↦ by simp [newtonPoly_succ, newtonPoly_zero]
+    | succ j ih =>
+      intro m
+      have hsq : (-1 : k) ^ j * (-1 : k) ^ j = 1 := by
+        rw [← mul_pow]
+        norm_num
+      rw [newtonPoly_succ (j + 1), map_sub, map_mul, map_nsmul, eval_X, ih 1, h_newton j,
+        ih (m + 1), Finset.sum_range_succ _ (j + 1)]
+      simp only [← add_assoc, add_right_comm j m 1, Nat.add_sub_cancel_left, pow_succ, mul_neg,
+        mul_one, Nat.factorial_succ, Nat.cast_mul, nsmul_eq_mul]
+      linear_combination -((j + 1 : ℕ) : k) * j.factorial * s.esymm (j + 1) * p m * hsq
+  rintro (_ | j)
+  · simp [newtonPoly_zero]
+  · exact (h_eval j 1).trans (h_newton j)
 
 /-- Let `τ` be a linear form on a `k`-algebra `A` and `y : A` with `y ^ (m + 1) = l ^ m • y` for all
 `m`. At the values `τ (y ^ i)`, the Newton polynomial `newtonPoly (j + 1) (m + 1)` takes the value
